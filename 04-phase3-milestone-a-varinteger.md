@@ -47,7 +47,8 @@ cd varinteger
 ### 2. Extract with Charon, starting from the public entry point
 
 ```bash
-charon cargo --preset=aeneas --start-from 'varinteger::signed_decode_with_offset'
+/path/to/aeneas/charon/bin/charon cargo --preset=aeneas \
+  --start-from 'varinteger::signed_decode_with_offset'
 ```
 
 `--preset=aeneas` is mandatory (Aeneas' README is emphatic). `--start-from` takes name
@@ -59,15 +60,52 @@ and `docs/usage.md` §Names; if a pattern doesn't match you'll get an error, or 
 You should get `varinteger.llbc`. If Charon fails here, suspect the nightly (see
 `01-phase0-environment.md` §0b) before suspecting the crate.
 
-### 3. Translate to Lean
+### 3. Translate to Lean, and set up a Lake project to hold it
 
 ```bash
 /path/to/aeneas/bin/aeneas -backend lean varinteger.llbc
 ```
 
-Run `./bin/aeneas --help` for output-splitting and naming flags. Then set up a Lake project
-that imports the result, per the reference section at the end of
-`01-phase0-environment.md`.
+Run `./bin/aeneas --help` for output-splitting and naming flags.
+
+Then set up a Lake project to import the result — three steps, from Aeneas' README:
+
+```bash
+lake new myproofs
+cd myproofs
+cp /path/to/aeneas/backends/lean/lean-toolchain .     # match versions
+```
+
+Then add Aeneas as a dependency. In `lakefile.toml`:
+
+```toml
+[[require]]
+name = "aeneas"
+path = "/path/to/aeneas/backends/lean"
+```
+
+Or pin to GitHub instead of a local clone — recommended for reproducibility, since it
+records an exact commit:
+
+```toml
+[[require]]
+name = "aeneas"
+git = { url = "https://github.com/AeneasVerif/aeneas", subDir = "backends/lean" }
+rev = "COMMIT_HASH_HERE"
+```
+
+Then:
+
+```bash
+lake update
+lake exe cache get      # again: Mathlib arrives transitively via Aeneas
+lake build
+```
+
+**Check.** A file containing `import Aeneas` *elaborates* (Lean's term for successfully
+type-checking — see `00-glossary.md`; "a file elaborates" just means it processes with no
+error, the closest analogue to "compiles" here). If it doesn't, your `lean-toolchain`
+doesn't match Aeneas' — check both files before debugging anything else.
 
 ### 4. Read the generated `sign`
 

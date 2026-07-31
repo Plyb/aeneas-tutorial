@@ -96,9 +96,12 @@ pub fn halve(x: u64) -> u64 { x / 2 }
 
 ```bash
 cd my_crate
-charon cargo --preset=aeneas
+/path/to/aeneas/charon/bin/charon cargo --preset=aeneas
 /path/to/aeneas/bin/aeneas -backend lean my_crate.llbc
 ```
+
+(Charon only exists at that path — `make setup-charon` builds it inside the Aeneas clone,
+per `01-phase0-environment.md` §0b, and never puts it on `PATH`.)
 
 Compare against `Funs.lean`.
 

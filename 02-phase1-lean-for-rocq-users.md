@@ -44,6 +44,13 @@ Most of your Rocq intuition ports directly. The friction points:
 
 Two things that will bite you and have no Rocq analogue worth speaking of:
 
+- **Everything is real Unicode, typed via an input method, not ASCII keywords.** Rocq's
+  `forall`, `exists`, `~`, `->` are all spelled with actual symbols in Lean: `∀`, `∃`, `¬`,
+  `→`. There's no ASCII fallback. The Lean VS Code extension gives you a LaTeX-style
+  abbreviation expander for this — type `\forall`, `\ex`, `\not`, `\to`, `\<` / `\>` (for
+  `⟨⟩`) then space or Tab, and it expands. Hover any Unicode symbol in existing code to see
+  its input shorthand if you're unsure. Without the extension active you're stuck
+  copy-pasting characters.
 - **Typeclass inference does a lot of invisible work.** Most baffling early error messages
   are instance-resolution failures in disguise. When an error makes no sense, ask what
   instance Lean was trying to synthesize.

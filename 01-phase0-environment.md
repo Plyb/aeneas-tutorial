@@ -24,6 +24,12 @@ elan --version
 `elan` is to Lean what `rustup` is to Rust: it installs compilers and switches between
 them automatically based on a project's `lean-toolchain` file.
 
+### Install the Lean VS Code extension
+
+Marketplace ID `leanprover.lean4`, published by `leanprover` ("Lean 4").
+Once installed, opening any folder containing a `lean-toolchain` file is enough for the
+extension to detect and use the right compiler via elan automatically.
+
 ### Get the version Aeneas wants
 
 ```bash
@@ -56,13 +62,88 @@ release-tagged commit rather than compiling Mathlib yourself.
 
 ### Understanding check — 0a
 
-In a scratch project, get all three working:
+**Why this check exists.** It verifies the three things every later phase leans on: that
+elan actually resolved and installed the Lean version Aeneas wants, that the toolchain
+works at all, and that the Mathlib cache mechanism — the thing that turns "hours" into
+"seconds" — really lands on your machine. Get this wrong now and every `lake build` from
+Phase 3 onward (anything depending on Aeneas pulls in Mathlib transitively) silently eats
+CPU-hours instead of seconds, and you won't notice until you're deep in a phase that's
+supposed to be fast.
 
-1. `#eval 2 + 2`
-2. `example : ∀ n : Nat, n + 0 = n := by omega`
-3. `import Mathlib` that elaborates in **seconds**, not hours
+Scaffold a scratch project **somewhere outside the Aeneas clone** — a sibling directory,
+not `aeneas/backends/lean` itself. That directory is Aeneas' own Lean project (it already
+has its own `lakefile.lean`, `lean-toolchain`, and built `.lake` output); it's your source
+of truth for the toolchain version, not a place to nest your own experiments. Then re-pin
+the scratch project to *Aeneas'* toolchain rather than whatever Mathlib's own template
+defaults to:
 
-If (3) is slow, your cache didn't land. Fix it now — every later phase compounds this.
+```bash
+cd /path/to/your/workspace       # root directory where your tutorial files are
+lake new scratch math-lax        # "math-lax" = bare mathlib dependency, no lint/CI scaffolding
+cd scratch
+cp /path/to/aeneas/backends/lean/lean-toolchain .    # copy in from the clone; overwrites the template's own pin
+```
+
+**Don't skip the copy — it isn't redundant.** `lake new NAME math-lax` picks whatever Lean
+version Mathlib currently recommends, which will not generally match Aeneas' pin: as of
+this writing the template picked `v4.32.2` while Aeneas pins `v4.31.0`. And overwriting the
+toolchain file alone isn't sufficient — Mathlib tags its releases by the Lean version they
+target, so the `rev` your scratch `lakefile.toml` picked (`v4.32.2`) now points at a Mathlib
+release built for the *wrong* toolchain. Re-pin it to match:
+
+```bash
+# in lakefile.toml, under [[require]] name = "mathlib": change rev to match your
+# lean-toolchain, e.g.
+sed -i 's/rev = ".*"/rev = "v4.31.0"/' lakefile.toml
+```
+
+Then:
+
+```bash
+lake update mathlib     # re-resolves the mathlib manifest for your (Aeneas) toolchain
+lake exe cache get      # downloads prebuilt oleans for that exact revision
+lake build
+```
+
+(Mathlib's own `lakefile` runs a post-update hook that fetches the cache automatically —
+if you see `Using cache ... Completed successfully` scroll past during `lake update`
+itself, that already happened, and the explicit `lake exe cache get` is just a fast,
+idempotent confirmation.)
+
+`lake new` generated two files: `Scratch.lean` (just `import Scratch.Basic`) and
+`Scratch/Basic.lean` (the actual module). Put everything below in `Scratch/Basic.lean`,
+replacing whatever placeholder `lake new` left there — get all three working:
+
+```lean
+import Mathlib
+
+#eval 2 + 2
+
+example : ∀ n : Nat, n + 0 = n := by omega
+```
+
+1. `#eval 2 + 2` — confirms `lean`/`lake` run at all and elan resolved the right compiler.
+2. `example : ∀ n : Nat, n + 0 = n := by omega` — confirms the toolchain works with no
+   Mathlib involved (`omega` ships with core Lean).
+3. `import Mathlib` at the top — confirms the cache actually landed.
+
+**Typing `∀`:** it's a real Unicode character, not an ASCII keyword — Lean 4 has no
+`forall` spelling the way Rocq does. The Lean VS Code extension gives you a LaTeX-style
+input method for this: type `\forall` then space/Tab and it expands automatically. You'll
+need this constantly (`\ex` → `∃`, `\not` → `¬`, `\to` → `→`, `\<`/`\>` → `⟨⟩`); see
+`02-phase1-lean-for-rocq-users.md` for the full set the seven-tactic proof uses.
+
+**Checking it worked:** run `lake build` from `scratch/`. `#eval` results print as an
+`info:` line in the build output (e.g. `info: Scratch/Basic.lean:3:0: 4`); the `example`
+line prints nothing if the proof succeeds and an `error:` if it doesn't. If you have the
+Lean VS Code extension open on the project, you get this live instead — the result of
+`#eval` appears in the **Lean Infoview** panel with your cursor on that line, and a failed
+tactic shows a red squiggle immediately.
+
+This should all take **seconds**, not hours. If `import Mathlib` alone is slow, your cache
+didn't land — most likely because `rev` isn't a tagged Mathlib release (cache exists only
+for revisions Mathlib's CI built; see "Build the Aeneas Lean library" above). Fix it now:
+every later phase compounds this.
 
 ---
 
@@ -127,7 +208,9 @@ normally use it.
 
 ```bash
 ./bin/aeneas --help | head -20        # runs, and lists -backend
-./bin/charon --version                # or ./charon/bin/charon
+./charon/bin/charon version           # a subcommand, not a --version flag — clap disables
+                                       # the auto flag because a `version` subcommand exists
+                                       # (setup-charon clones+builds Charon here, not on PATH)
 ```
 
 Then prove the whole chain works before you depend on it:
@@ -140,45 +223,3 @@ Do not discover a broken Aeneas build in Phase 3. If `make test` complains about
 `.llbc` files, run `make setup-charon` first, or `REGEN_LLBC=1 make test-...`.
 
 Finally run `scripts/check-env.sh` from this repo.
-
----
-
-## Setting up a Lean project that consumes Aeneas output
-
-You'll do this in Phase 3, but it belongs here as reference. Three steps, from Aeneas'
-README:
-
-```bash
-lake new myproofs
-cd myproofs
-cp /path/to/aeneas/backends/lean/lean-toolchain .     # step 2: match versions
-```
-
-Then add Aeneas as a dependency. In `lakefile.toml`:
-
-```toml
-[[require]]
-name = "aeneas"
-path = "/path/to/aeneas/backends/lean"
-```
-
-Or pin to GitHub instead of a local clone — recommended for reproducibility, since it
-records an exact commit:
-
-```toml
-[[require]]
-name = "aeneas"
-git = { url = "https://github.com/AeneasVerif/aeneas", subDir = "backends/lean" }
-rev = "COMMIT_HASH_HERE"
-```
-
-Then:
-
-```bash
-lake update
-lake exe cache get      # again: Mathlib arrives transitively via Aeneas
-lake build
-```
-
-**Understanding check.** A file containing `import Aeneas` elaborates. If it doesn't, your
-`lean-toolchain` doesn't match Aeneas' — check both files before debugging anything else.

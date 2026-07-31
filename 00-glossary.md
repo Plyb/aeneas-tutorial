@@ -29,6 +29,12 @@ This is how you avoid fighting version pins by hand.
 `leanprover/lean4:v4.31.0`. elan obeys it. **Version pinning in this project is entirely
 about getting these files to agree.**
 
+**Elaborate / elaboration** — Lean's process of turning surface syntax (implicit
+arguments, notation, tactic blocks, unification) into a fully explicit, type-checked core
+term. "A file elaborates" is shorthand for "it processes with no error" — the closest
+analogue to "compiles," since Lean has no separate compile-to-executable step for proofs.
+A tactic proof succeeding *is* elaboration succeeding.
+
 **olean** — Lean's compiled module format (`.olean`), the output of elaborating a `.lean`
 file. Contains the elaborated environment. **Oleans are keyed to the exact compiler
 version** — this single fact is the source of the SafeVerify conflict discussed in
