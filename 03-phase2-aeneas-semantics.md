@@ -37,7 +37,7 @@ The two layouts differ in one way that matters immediately. Default output impor
 but `Aeneas`, so it is self-contained. Split output isn't: `Funs.lean` imports its sibling
 by module path (`import MyCrate.Types`), which resolves only inside a Lake library whose
 source root makes that path work. So split output cannot be type-checked at all until you
-have such a project — that's Phase 3 step 3. Everything in this phase uses the default.
+have such a project — that's Phase 3 steps 3–5. Everything in this phase uses the default.
 
 ## The one idea that makes this work
 

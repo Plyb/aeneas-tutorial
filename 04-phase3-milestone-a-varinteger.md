@@ -60,19 +60,15 @@ and `docs/usage.md` §Names; if a pattern doesn't match you'll get an error, or 
 You should get `varinteger.llbc`. If Charon fails here, suspect the nightly (see
 `01-phase0-environment.md` §0b) before suspecting the crate.
 
-### 3. Translate to Lean, and set up a Lake project to hold it
+### 3. Build the Lake project *first*
 
-```bash
-/path/to/aeneas/bin/aeneas -backend lean varinteger.llbc \
-  -split-files -dest proofs -subdir /Varinteger/Code -namespace Varinteger
-```
-
-`-split-files` is not optional for us: Aeneas' **default is one monolithic
-`Varinteger.lean`**, and the Phase 4 pre-filter greps `Types.lean`/`Funs.lean` by name.
-`-dest` / `-subdir` / `-namespace` place the output inside the Lake project you build next.
-Run `./bin/aeneas --help` for the rest.
-
-Then set up a Lake project to import the result — three steps, from Aeneas' README:
+The project comes before the translation, and there is never a copy step. `-subdir` does
+double duty in Aeneas: it is both the output directory under `-dest` *and* the import
+prefix, with slashes becoming dots (`src/Config.ml` §subdir, `src/Translate.ml` ~L1824).
+`-subdir Varinteger/Code` makes the generated `Funs.lean` say
+`import Varinteger.Code.Types`, and that resolves only if the files sit at
+`<lake-package-root>/Varinteger/Code/`. So the destination is *determined* by the Lake
+layout. Generating somewhere else and copying just gives the two a chance to disagree.
 
 ```bash
 lake new myproofs
@@ -98,7 +94,8 @@ git = { url = "https://github.com/AeneasVerif/aeneas", subDir = "backends/lean" 
 rev = "COMMIT_HASH_HERE"
 ```
 
-Then:
+Then fetch dependencies. Do this *before* generating anything — it is the slow step, and
+it is independent of the translation:
 
 ```bash
 lake update
@@ -111,25 +108,77 @@ type-checking — see `00-glossary.md`; "a file elaborates" just means it proces
 error, the closest analogue to "compiles" here). If it doesn't, your `lean-toolchain`
 doesn't match Aeneas' — check both files before debugging anything else.
 
-### 4. Read the generated `sign`
+### 4. Translate straight into the project
+
+From the `varinteger` checkout, pointing `-dest` at the Lake package root:
+
+```bash
+/path/to/aeneas/bin/aeneas -backend lean varinteger.llbc \
+  -split-files -dest /path/to/myproofs -subdir Varinteger/Code -namespace Varinteger
+```
+
+Aeneas creates missing directories itself (it logs `Creating missing directory:`), so
+nothing needs to exist beforehand. Takes under a second.
+
+`-split-files` is not optional for us: Aeneas' **default is one monolithic
+`Varinteger.lean`**, and the Phase 4 pre-filter greps `Types.lean`/`Funs.lean` by name.
+Run `./bin/aeneas --help` for the rest.
+
+The `Code/` level of the path is doing real work. Everything under it is Aeneas output and
+gets clobbered on every regeneration; your hand-written proofs live one level up, at
+`Varinteger/Properties.lean`. Aeneas' own test suite is laid out this way — see
+`aeneas/tests/lean/Hashmap/`.
+
+### 5. Teach Lake about the new library
+
+Generated files are inert until a `lean_lib` claims them. In `lakefile.toml`:
+
+```toml
+defaultTargets = ["Varinteger"]
+
+[[lean_lib]]
+name = "Varinteger"
+```
+
+A `lean_lib` named `Varinteger` needs a root module `Varinteger.lean` beside the
+`Varinteger/` directory. Write it by hand — it is the one file that names both halves:
+
+```lean
+import Varinteger.Code.Funs      -- generated
+import Varinteger.Properties     -- yours
+```
+
+Now `lake build` should report `Built Varinteger.Code.Types`, `Built Varinteger.Code.Funs`,
+and `Built Varinteger`. Expect `declaration uses 'sorry'` warnings from inside Aeneas' own
+`Aeneas.Std.Slice` and `Aeneas.Std.StringIter` — those are upstream, not yours.
+
+**If your editor red-squiggles `import Aeneas` but `lake build` passes, believe the build.**
+Check it from the shell with `lake env lean Varinteger/Code/Funs.lean` — silence and exit 0
+means the project is fine and the language server is holding a stale view from before the
+build. Restart it (`Lean 4: Restart Server` in the command palette). The usual cause is
+having opened an editor workspace rooted *above* the Lake package, where there is no
+`lakefile.toml` and no `lean-toolchain`; open the package directory itself, or add it as a
+workspace folder.
+
+### 6. Read the generated `sign`
 
 Before proving anything, find `sign` in the generated Lean and confirm it returns
 `Result Std.I64`, and that the `value + 1` step is where fallibility enters. **Use the
 identifiers you actually see**, not the paper's.
 
-### 5. Write the property yourself
+### 7. Write the property yourself
 
 ```lean
 def sign_never_panics (value : Std.U64) : Prop := ∃ i, sign value = ok i
 ```
 
-### 6. Try to prove it — and fail honestly
+### 8. Try to prove it — and fail honestly
 
 Spend real effort. Don't peek at the answer. The experience of *not* being able to prove it
 is the thing you're calibrating: in the real pipeline, stage 4's failure is only a signal
 because it's a genuine attempt.
 
-### 7. Prove the negation
+### 9. Prove the negation
 
 Using only your Phase 1 vocabulary. Your proof needn't be identical to the report's, but it
 should have the same shape: instantiate at the max value, derive `fail … = ok i`, kill it
