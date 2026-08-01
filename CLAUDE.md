@@ -80,6 +80,35 @@ deliverable of Milestone B**, not optional analysis — Phase 6 is gated on it. 
 - Charon `rust-toolchain`: `nightly-2026-06-01` with `rustc-dev`, `llvm-tools-preview`,
   `rust-src`, `miri`. `--start-from` and `--start-from-if-exists` both exist
   (`charon/src/options.rs`).
+- **Aeneas' default output is a single monolithic `<CrateName>.lean`.** `Types.lean` /
+  `Funs.lean` require the `-split-files` flag. Verified by running it.
+- `TypesExternal_Template.lean` / `FunsExternal_Template.lean` are emitted **only** when the
+  crate has opaque types / opaque functions — gated on `has_opaque_types` /
+  `has_opaque_funs` in `aeneas/src/Translate.ml` (~L1881, ~L2001). Their absence means
+  Aeneas modeled everything; it is not a failed run.
+- With `-split-files`, `Funs.lean` imports its sibling as `<Subdir.Path>.Types`, derived from
+  `-subdir`. So split output only elaborates inside a Lake lib whose source root makes that
+  module path resolve. Default (non-split) output imports only `Aeneas` and is
+  self-contained.
+- **To elaborate a self-contained file with no Lake project of your own:**
+  `cd aeneas/backends/lean && lake env lean /abs/path/file.lean` (~17s). Phase 0's
+  `make test` already built `Aeneas.olean` + Mathlib there (~7.6 GB), so this is free.
+- **Aeneas' `progress` tactic is now `step`.** `progress` still works but warns. Nearly all
+  existing Aeneas writing (report, tutorial, Protzenko) predates the rename.
+- `step` rejects `∃ i, f x = ok i` with "Exists is not a supported spec statement". Our
+  never-panics properties are discharged by computation (`⟨_, rfl⟩`), not by `step`.
+- `U64.max` is a **`Nat`**, not a `U64` (`Aeneas/Std/Scalar/Core.lean:119`) — a type error
+  where a `U64` is wanted; use the literal `18446744073709551615#u64`. Separately it is an
+  `irreducible_def`, so in `Nat` bounds goals `rfl` cannot unfold it to a numeral:
+  `x.val ≤ U64.max` yields to `scalar_tac`, and `simp [U64.max_eq]` (`Core.lean:259`) forces
+  the numeral. Both verified; don't conflate the two failure modes.
+- `aeneas/documentation/` is substantial first-party material (`getting-started.md`,
+  `tactics-reference.md`, `tips-and-tricks.md`, `proof-strategies.md`, `glossary.md`, plus a
+  `skills/` tree) and is more current than `tests/lean/Tutorial/`. Do not repeat the earlier
+  claim that the tutorial is the only first-party teaching material.
+- Verified working Phase 2 shape: `halve_never_panics ... := ⟨_, rfl⟩` succeeds; the same for
+  symbolic `add_one` fails; `add_one 18446744073709551615#u64 = fail .integerOverflow` by
+  `unfold add_one; rfl` succeeds.
 
 ## Corrections already made — don't regress these
 

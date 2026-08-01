@@ -77,8 +77,12 @@ behaviour, not memory. Handles a subset of **safe, sequential** Rust.
 total-but-fallible: overflow does not wrap, it yields `fail integerOverflow`. **This is
 why the pipeline can find overflow bugs at all.**
 
-**`progress` / `scalar_tac`** — Aeneas-provided Lean tactics. `progress` steps through
-monadic `Result` code; `scalar_tac` discharges machine-integer arithmetic side conditions.
+**`step` / `scalar_tac`** — Aeneas-provided Lean tactics. `step` steps through monadic
+`Result` code by applying `@[step]`-tagged spec theorems; `scalar_tac` discharges
+machine-integer arithmetic side conditions. `step*` iterates; `step*?` prints the script
+it found. **`step` was called `progress`** and the old name still works but warns — the
+report, the Aeneas tutorial, and most blog posts predate the rename.
+See `aeneas/documentation/tactics-reference.md`.
 
 **`--start-from`** — Charon flag taking name patterns, extracting only the named items and
 their transitive dependencies. Essential for large crates, and for reaching *private*

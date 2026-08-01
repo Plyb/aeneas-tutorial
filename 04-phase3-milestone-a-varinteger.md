@@ -63,10 +63,14 @@ You should get `varinteger.llbc`. If Charon fails here, suspect the nightly (see
 ### 3. Translate to Lean, and set up a Lake project to hold it
 
 ```bash
-/path/to/aeneas/bin/aeneas -backend lean varinteger.llbc
+/path/to/aeneas/bin/aeneas -backend lean varinteger.llbc \
+  -split-files -dest proofs -subdir /Varinteger/Code -namespace Varinteger
 ```
 
-Run `./bin/aeneas --help` for output-splitting and naming flags.
+`-split-files` is not optional for us: Aeneas' **default is one monolithic
+`Varinteger.lean`**, and the Phase 4 pre-filter greps `Types.lean`/`Funs.lean` by name.
+`-dest` / `-subdir` / `-namespace` place the output inside the Lake project you build next.
+Run `./bin/aeneas --help` for the rest.
 
 Then set up a Lake project to import the result — three steps, from Aeneas' README:
 
