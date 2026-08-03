@@ -3,10 +3,11 @@
 Two nodes. `0a` (Lean) and `0b` (Rust/Charon/Aeneas) are independent *except* that `0b`'s
 final verification step needs `0a`'s Mathlib cache. Do `0a` first.
 
-Everything here is CPU-only. No GPU, no model, no budget spent.
+Everything here is CPU-only. Budget disk, not money: expect **~8 GB** for the Aeneas Lean
+build alone, most of it Mathlib.
 
 **Governing rule:** never hardcode a Lean version. Aeneas is the source of truth; you copy
-its `lean-toolchain` everywhere. See `08-toolchain-version-matrix.md` for why.
+its `lean-toolchain` everywhere. See `06-version-pinning-and-drift.md` for why.
 
 ---
 
@@ -67,7 +68,7 @@ elan actually resolved and installed the Lean version Aeneas wants, that the too
 works at all, and that the Mathlib cache mechanism — the thing that turns "hours" into
 "seconds" — really lands on your machine. Get this wrong now and every `lake build` from
 Phase 3 onward (anything depending on Aeneas pulls in Mathlib transitively) silently eats
-CPU-hours instead of seconds, and you won't notice until you're deep in a phase that's
+CPU-hours instead of seconds, and you won't notice until you're deep in a step that's
 supposed to be fast.
 
 Scaffold a scratch project **somewhere outside the Aeneas clone** — a sibling directory,
@@ -219,7 +220,10 @@ Then prove the whole chain works before you depend on it:
 make test
 ```
 
-Do not discover a broken Aeneas build in Phase 3. If `make test` complains about missing
+This also builds `Aeneas.olean` and Mathlib inside `backends/lean`, which Phase 2 borrows to
+elaborate files without a Lake project of your own. Do not discover a broken Aeneas build in
+Phase 3. If `make test` complains about missing
 `.llbc` files, run `make setup-charon` first, or `REGEN_LLBC=1 make test-...`.
 
-Finally run `scripts/check-env.sh` from this repo.
+Finally run `./check-env.sh` from this repo's root (pass your Aeneas path as `$1`, or set
+`AENEAS_DIR`, if the clone isn't at `./aeneas`).

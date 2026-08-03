@@ -10,7 +10,7 @@ tactic mode; `simp` is far more central; typeclass inference carries much more w
 `sorry` is Rocq's `admit`.
 
 **Rocq** — the proof assistant formerly named Coq. Aeneas has a Rocq backend too, but its
-Lean backend is the recommended and most mature one, and it's what §4.2 used.
+Lean backend is the recommended and most mature one, so that's the one this curriculum uses.
 
 **Mathlib** (`mathlib4`) — the community mathematics library. Enormous. Relevant to you
 only because Aeneas depends on it, which makes it a build-time cost you must cache rather
@@ -37,20 +37,19 @@ A tactic proof succeeding *is* elaboration succeeding.
 
 **olean** — Lean's compiled module format (`.olean`), the output of elaborating a `.lean`
 file. Contains the elaborated environment. **Oleans are keyed to the exact compiler
-version** — this single fact is the source of the SafeVerify conflict discussed in
-`08-toolchain-version-matrix.md`.
+version** — which is why mismatched pins fail loudly rather than degrading gracefully. See
+`06-version-pinning-and-drift.md`.
 
 **`lake exe cache get`** — downloads prebuilt Mathlib oleans from Mathlib's CI instead of
 compiling Mathlib locally. Turns an hours-long build into minutes. Skipping this is the
 most common way to make Phase 0 miserable.
 
-**Lean LSP / Lean LSP MCP** — the language server exposing goal state, hovers, and
-diagnostics. Wrapped as an MCP server, it becomes the *tool surface* an agent uses to
-inspect proof state. Standardizing on it is what makes prover agents swappable.
+**Lean LSP** — the language server exposing goal state, hovers, and diagnostics. What the
+VS Code extension talks to; the Infoview is its goal display.
 
 **`sorry`** — Lean's admit-this-goal placeholder. A proof containing `sorry` compiles but
-proves nothing. In a bug-hunting pipeline, a `sorry` in a *negation* proof produces a
-false bug report, so gating on it matters.
+proves nothing, emitting a `declaration uses 'sorry'` warning. Aeneas' own standard library
+emits a few of these; yours shouldn't.
 
 ## The Rust side
 
@@ -75,42 +74,30 @@ behaviour, not memory. Handles a subset of **safe, sequential** Rust.
 `Result α` with three constructors: `ok` (normal return), `fail` (panic — including
 `integerOverflow`), `div` (non-termination). Arithmetic on `Std.U64` / `Std.I64` is
 total-but-fallible: overflow does not wrap, it yields `fail integerOverflow`. **This is
-why the pipeline can find overflow bugs at all.**
+why overflow bugs become ordinary Lean propositions.**
 
 **`step` / `scalar_tac`** — Aeneas-provided Lean tactics. `step` steps through monadic
 `Result` code by applying `@[step]`-tagged spec theorems; `scalar_tac` discharges
 machine-integer arithmetic side conditions. `step*` iterates; `step*?` prints the script
 it found. **`step` was called `progress`** and the old name still works but warns — the
-report, the Aeneas tutorial, and most blog posts predate the rename.
+Aeneas tutorial and essentially every blog post predate the rename.
 See `aeneas/documentation/tactics-reference.md`.
 
 **`--start-from`** — Charon flag taking name patterns, extracting only the named items and
 their transitive dependencies. Essential for large crates, and for reaching *private*
 functions via a public entry point.
 
-## The pipeline side
+## Terms used in the worked example
 
-**Autoformalization** — here, having the agent read code and *invent* the formal property
-it thinks the programmer intended. Stage 3. The unpublished part.
+**Never-panics property** — the shape of property this curriculum proves and disproves:
+`∃ i, f x = ok i`, i.e. "`f` returns normally on this input rather than panicking." Simple
+enough to state mechanically, and directly meaningful for overflow.
 
-**pass@4** — four independent attempts; success if any succeeds. §4.2 uses pass@4 for the
-proof attempt and again for the negation attempt, at 30 turns per attempt.
+**Prove-or-disprove** — the reasoning pattern behind Phase 3. Failing to prove `P` tells you
+nothing on its own; maybe you just aren't good enough at Lean yet. *Proving* `¬P` is positive
+evidence that `P` is genuinely false. In Phase 3 you do both in sequence, and the point of
+the exercise is feeling the difference.
 
-**Prove-or-disprove** — the core trick. Failing to prove `P` means nothing (maybe the
-prover is weak). *Proving* `¬P` is positive evidence of a bug. Only stage 5 succeeding
-justifies a flag.
-
-**Mistral Vibe** — Mistral's agent CLI, the harness Leanstral runs inside. Notably an
-*ordinary* code-agent loop — edit files, run shell commands, read compiler output — not a
-bespoke prover scaffold. That ordinariness is what makes agent substitution feasible.
-
-**MCP** (Model Context Protocol) — the tool-calling protocol multiple harnesses speak.
-Your swappability boundary.
-
-**SafeVerify** — Mistral's fork of a proof checker that re-checks submitted oleans against
-a target signature, replays declarations through the kernel, and rejects proofs relying on
-non-standard axioms. **Not part of §4.2** — see `08-toolchain-version-matrix.md`.
-
-**lean4checker** — the upstream leanprover tool SafeVerify is adapted from. Replays a
-compiled environment through the kernel to catch metaprogramming-based environment
-tampering.
+**Leanstral** — Mistral's Lean-focused model; §4.2 of its technical report is where the
+`varinteger` example here comes from. Background only: no part of that pipeline is built in
+this curriculum.

@@ -4,7 +4,7 @@
 
 This is the conceptual core, and there is no substitute for reading generated code.
 
-## The pipeline in two hops
+## The chain in two hops
 
 ```
 Rust source
@@ -29,9 +29,10 @@ the layout you'll use from Phase 3 on:
 | `TypesExternal_Template.lean`, `FunsExternal_Template.lean` | generated, but **only if** the crate uses definitions Aeneas has no model for |
 | `TypesExternal.lean`, `FunsExternal.lean` | **hand-written by you** — rename the templates and fill the holes; never overwritten |
 
-The last two rows are why dependency-free crates matter: anything Aeneas can't model forces
-you to hand-write Lean, which violates §4.2's "no humans in the loop" constraint. Getting no
-template files at all is the good outcome, not a sign the run failed.
+The last two rows are why dependency-free crates make good first targets: anything Aeneas
+can't model forces you to hand-write a Lean model of it before you can prove anything, and
+that's a much bigger job than it sounds. Getting no template files at all is the good
+outcome, not a sign the run failed.
 
 The two layouts differ in one way that matters immediately. Default output imports nothing
 but `Aeneas`, so it is self-contained. Split output isn't: `Funs.lean` imports its sibling
@@ -54,8 +55,8 @@ says nothing about memory — it's purely about functional behaviour. And arithm
 `Std.U64` / `Std.I64` is **total but fallible**: overflow does not wrap, it produces
 `fail integerOverflow`.
 
-That single design decision is what makes the whole bug-hunting pipeline possible. The
-property "this function never panics" becomes an ordinary Lean proposition:
+That single design decision is what makes any of this tractable. The property "this function
+never panics" becomes an ordinary Lean proposition:
 
 ```lean
 def f_never_panics (x : Std.U64) : Prop := ∃ i, f x = ok i
@@ -78,8 +79,8 @@ Neither is the tool for never-panics properties. `step` refuses them outright �
 
 These properties are discharged by **computation** instead. `Result` arithmetic reduces
 whenever it can't fail, so `rfl` closes the goal and there is no side condition left for
-`scalar_tac`. That remains true all the way through Milestone A; you can defer learning
-either tactic properly until Phase 4 needs richer properties.
+`scalar_tac`. That remains true for everything in this curriculum, so you can defer learning
+either tactic properly until you want to state a richer property than "never panics."
 
 ## A warning about names
 
@@ -99,7 +100,8 @@ says `core.num.U64.MAX`. Generated identifiers also shift between Aeneas version
    The most realistic worked example of Aeneas on real code, and it demonstrates the
    `--start-from` extraction pattern you need in Phase 3.
 4. **The "Targeted Subset And Current Limitations" section of Aeneas' README.** Read it
-   properly — it determines which repos can enter your funnel at all (Phase 6).
+   properly — it tells you which crates Aeneas can handle at all, which saves you from
+   burning an afternoon on one it can't.
 
 ## Understanding checks
 
@@ -138,8 +140,8 @@ That takes ~17s, nearly all of it loading Mathlib, and costs nothing extra — P
 
 **What you should find:** both functions are `Result`-returning. If you predicted that for
 `halve` too, work out *why you were right* — the translation is uniform, so fallibility is
-in the type whether or not the function can actually fail. Miss this and you'll write
-trivially-true properties in Phase 4.
+in the type whether or not the function can actually fail. Miss this and you'll misread
+`Result` in a signature as evidence that a function *can* fail.
 
 **Check 2 — find out what computes.** Copy the two `def`s into a scratch file (not the
 generated one, which gets overwritten) and work through these four in order:
@@ -181,9 +183,9 @@ lesson, arriving on schedule.
 `U64.max` is the right thing to use in `Nat`-valued *bounds* goals — but note it's an
 `irreducible_def`, so `rfl` can't unfold it to a numeral there. `scalar_tac` handles such
 goals directly (`x.val ≤ U64.max`), and `simp [U64.max_eq]` forces the numeral if you need
-it. Worth recognizing now; you won't need it until Phase 4.
+it. Worth recognizing now even though nothing here requires it.
 
-**Why this check is the whole project in miniature.** (b) is a property you cannot prove;
+**Why this check is Phase 3 in miniature.** (b) is a property you cannot prove;
 (d) is a proof of its negation, with a concrete witness. Chain them:
 
 ```lean
@@ -194,8 +196,9 @@ theorem add_one_not_total : ¬ (∀ x : Std.U64, ∃ i, add_one x = ok i) := by
   simp at hi
 ```
 
-That is the §4.2 funnel. Everything Phases 3–5 add is scale, automation, and distrust of
-that second proof.
+That is the whole prove-or-disprove pattern, on a four-line crate. Phase 3 does the same
+thing against real code you didn't write, where the identifiers aren't ones you chose and the
+overflow isn't the point of the function.
 
 **Check 3 — subset boundaries.** Without running Aeneas, predict which of these fail to
 translate, and why: (a) a function with an `unsafe` block; (b) a loop with `break 'outer`;

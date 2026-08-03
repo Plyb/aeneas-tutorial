@@ -33,8 +33,9 @@ else
     bad "missing $TC_FILE"
   fi
 
+  # charon-pin leads with a comment line; the commit is the first non-comment line.
   [ -f "$AENEAS_DIR/charon-pin" ] \
-    && ok "charon-pin present ($(tr -d '[:space:]' < "$AENEAS_DIR/charon-pin" | cut -c1-12))" \
+    && ok "charon-pin present ($(grep -v '^#' "$AENEAS_DIR/charon-pin" | tr -d '[:space:]' | cut -c1-12))" \
     || warn "no charon-pin file"
 
   [ -x "$AENEAS_DIR/bin/aeneas" ] \

@@ -1,46 +1,24 @@
-# Replicating the Leanstral §4.2 Bug-Hunting Pipeline
+# Getting Set Up with Lean 4 and Aeneas
 
-A curriculum for getting from "I know Rocq, can read Rust" to "I have a working
-automated Rust→Lean bug-hunting funnel with swappable prover agents."
+A curriculum for getting from "I know Rocq, can read Rust" to "I have Charon and Aeneas
+working, I can translate a Rust crate to Lean, read the output, and prove something about
+it — and the toolchain is available to my other projects."
+
+Everything here is **local CPU only**. No model, no API key, no budget.
 
 ## Read these in order
 
-| File | What it covers | Needs | Spend |
+| File | What it covers | Needs | Time |
 |---|---|---|---|
-| `00-glossary.md` | Every tool and term used here, defined | — | none |
-| `01-phase0-environment.md` | Install + pin everything, with commands | — | none |
-| `02-phase1-lean-for-rocq-users.md` | Just enough Lean, scoped to one proof | 01 | none |
-| `03-phase2-aeneas-semantics.md` | The `Result` monad; reading generated Lean | 01 | none |
-| `04-phase3-milestone-a-varinteger.md` | **Milestone A** — reproduce the bug by hand | 02, 03 | none |
-| `05-phase4-agent-pipeline.md` | **Milestone B** — agent does it end to end; cost estimation | 04 | **first spend** |
-| `06-phase5-proof-integrity.md` | Gating false bug reports (beyond the paper) | 05 | negligible |
-| `07-phase6-scale-and-triage.md` | Candidate selection, triage, baselines | 06 | tokens × repos |
-| `08-toolchain-version-matrix.md` | Version findings + evidence + open items | — | none |
+| `00-glossary.md` | Every tool and term used here, defined | — | skim |
+| `01-phase0-environment.md` | Install + pin everything, with commands | — | an afternoon |
+| `02-phase1-lean-for-rocq-users.md` | Just enough Lean, scoped to one proof | 01 | an hour |
+| `03-phase2-aeneas-semantics.md` | The `Result` monad; reading generated Lean | 01 | an hour |
+| `04-phase3-varinteger-worked-example.md` | Whole chain end to end on a real crate | 02, 03 | an afternoon |
+| `05-phase4-reusing-the-toolchain.md` | Make it available outside this directory | 04 | 30 min |
+| `06-version-pinning-and-drift.md` | Why versions break, and the rule that survives | — | reference |
 
-Phases 0–3 are local CPU only. You reach Milestone A — Charon and Aeneas working, a real bug
-reproduced by hand — having spent nothing. That's why it's the gate.
-
-From Phase 4 on, run the **dev configuration** (pass@1, 10 turns, low effort) while iterating
-and switch to the paper's pass@4/30-turn settings only once the plumbing works. Details in
-`05`, which also contains the cost-estimation procedure that gates Phase 6.
-
-`scripts/check-env.sh` verifies Phase 0 landed correctly.
-
-## What you are replicating
-
-§4.2 is a six-stage funnel, fully automated — humans write no specs and no proofs:
-
-| # | Stage | Tool |
-|---|-------|------|
-| 1 | Select Rust repo | GitHub |
-| 2 | Rust → Lean 4 | Charon → Aeneas |
-| 3 | Infer intent, autoformalize properties | prover agent |
-| 4 | Attempt proof — pass@4, 30 turns each | prover agent |
-| 5 | On failure, attempt proof of **negation** — pass@4 | prover agent |
-| 6 | Negation proved → flag as potential bug | orchestrator |
-
-Their funnel: 57 repos translated → 47 properties provably violated → 11 genuine
-→ **5 distinct previously-unreported bugs**.
+`check-env.sh` verifies Phase 0 landed correctly.
 
 ## The DAG
 
@@ -50,47 +28,63 @@ graph TD
     P0B["0b · Rust + Charon + Aeneas"]
     P1["1 · Lean for a Rocq user"]
     P2["2 · Aeneas output semantics"]
-    P3["3 · MILESTONE A<br/>varinteger bug, by hand"]
-    P4A["4a · Harness adapter boundary"]
-    P4B["4b · Stage 3: property generation"]
-    P4C["4c · MILESTONE B<br/>agent rediscovers the bug"]
-    P4D["4d · Cost estimation<br/>gates Phase 6"]
-    P5["5 · Proof-integrity gate"]
-    P6["6 · Scale-out + triage"]
+    P3["3 · Whole chain on a real crate"]
+    P4["4 · Reuse the toolchain elsewhere"]
 
     P0A --> P1
     P0A --> P2
     P0B --> P2
     P1 --> P3
     P2 --> P3
-    P3 --> P4B
-    P0A --> P4A
-    P4A --> P4C
-    P4B --> P4C
-    P4C --> P4D
-    P4C --> P5
-    P4D --> P6
-    P5 --> P6
+    P3 --> P4
 ```
 
-Phases 1 and 2 are genuinely parallel once `0a` is done. Everything reconverges at
-Milestone A, the point where you have **ground truth** — a known bug with a published
-proof — to check yourself against. Don't proceed past it on faith.
+Phases 1 and 2 are genuinely parallel once `0a` is done. They reconverge at Phase 3, which
+is the first point where you've run every tool in the chain against real code rather than a
+snippet. Phase 4 then gets the toolchain out of this directory so your next project doesn't
+have to reach into it.
 
-## What the report does not give you
+## The chain you are building
 
-1. **The prompts.** Stage 3 is one paragraph. You are reconstructing it. Largest
-   source of variance in your replication.
-2. **The repo list.** Only `datrs/varinteger` is named.
-3. **A baseline.** The report defers comparison against testing, fuzzing, and
-   "just asking an LLM," and its own footnote concedes Claude found the flagship
-   bug when simply asked to look for bugs. If you want to add something, it's here.
+```
+Rust crate
+   │  Charon  (a custom rustc driver)
+   ▼
+<crate>.llbc                     LLBC: structured, borrow-aware IR
+   │  Aeneas  (OCaml)
+   ▼
+Types.lean / Funs.lean           pure functional Lean 4
+   │  your Lake project
+   ▼
+Properties.lean                  what you state and prove
+```
+
+Three separate version pins have to agree for this to work: Charon's rustc nightly, Aeneas'
+Lean version, and the Mathlib release built for that Lean version. Version drift is by far
+the most common way this setup fails, which is why `06-version-pinning-and-drift.md` exists
+and why one rule appears in every phase: **never hardcode a Lean version — copy Aeneas'
+`backends/lean/lean-toolchain`.**
+
+## About the running example
+
+Phase 3 uses [`datrs/varinteger`](https://github.com/datrs/varinteger) and an integer
+overflow in its private `sign` function. That example is borrowed from §4.2 of Mistral's
+Leanstral technical report, which used an agent to hunt for bugs in Rust crates this way.
+
+It's used here purely because it makes an unusually good teaching target: 131 lines, one
+file, zero dependencies, zero `unsafe`, and a real overflow bug with published ground truth
+to check yourself against. Proving that bug by hand is a good way to confirm your whole
+toolchain works and to see why the `Result` monad matters. **None of the agent automation
+from the report is in scope here** — this curriculum stops at the tooling and the
+understanding.
+
+If you want the full pipeline replication, it lives on the
+`full-leanstral-replication` branch.
 
 ## Fast path
 
-`01` → the seven tactics in `02` → the `Result` monad in `03` → **Milestone A** →
-substitute a general code agent in `05` → **Milestone B**.
+`01` → the seven tactics in `02` → the `Result` monad in `03` → `04` → `05`.
 
-That skips proof-integrity gating, scale-out, and all Lean depth. Defensible as a thin
-replication. Add `06` before you flag a bug against anyone's repo, and `07` before you
-claim a number.
+You can skip the Aeneas tutorial in Phase 2 and the triage exercise in Phase 3 on a first
+pass. Don't skip `lake exe cache get` anywhere; that's the one shortcut that costs hours
+instead of saving them.

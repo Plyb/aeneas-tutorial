@@ -2,25 +2,35 @@
 
 ## Goal
 
-Replicate the bug-hunting pipeline from §4.2 of the Leanstral technical report
-(`mistralai/LeanstralSafeVerify/LeanstralReport.pdf`, arXiv submission stamp 2 July 2026):
-translate Rust to Lean with Charon+Aeneas, have an agent autoformalize correctness
-properties, attempt to prove each, and on failure attempt to prove its negation — a
-successful negation proof flags a potential bug.
+A self-contained curriculum for setting up **Lean 4 + Charon + Aeneas** and gaining enough
+understanding to translate a Rust crate to Lean, read the output, prove something about it,
+and reuse the toolchain from other projects. Phases 0–4, all local CPU, no API keys.
+
+This branch **stops at the tooling.** It is not a pipeline replication. The full
+"replicate Leanstral §4.2 bug-hunting" curriculum — agent orchestration, property
+autoformalization, proof-integrity gating, scale-out — lives on the
+`full-leanstral-replication` branch. Do not reintroduce that material here.
 
 **Owner's background:** experienced with Rocq, new to Lean; can read Rust but has written
-little; wants *shallow* Lean and a thin end-to-end pipeline as fast as possible. Wants
-swappable prover agents eventually. Modest compute budget; no HPC access (university
-cluster is out of scope under its ToS).
+little; wants *shallow* Lean and the shortest path to working tooling.
 
-**Therefore:** prefer the shortest path to a working funnel. Do not expand Lean instruction
-beyond what a task requires. Do not propose self-hosting a 119B model.
+**Therefore:** do not expand Lean instruction beyond what a task requires. Seven tactics is
+the budget (`02-phase1-lean-for-rocq-users.md`). If a phase can be shorter, make it shorter.
 
 ## Curriculum layout
 
-`README.md` is the index and holds the DAG. Phase files are `01-` … `07-`, glossary is
-`00-glossary.md`, and toolchain findings live in `08-toolchain-version-matrix.md`.
-Read `README.md` first.
+`README.md` is the index and holds the DAG. Read it first.
+
+```
+00-glossary.md                          terms and tools
+01-phase0-environment.md                install + pin everything
+02-phase1-lean-for-rocq-users.md        seven tactics, one proof
+03-phase2-aeneas-semantics.md           Result monad, reading generated Lean
+04-phase3-varinteger-worked-example.md  whole chain on a real crate
+05-phase4-reusing-the-toolchain.md      PATH, Lake requires, disk budget
+06-version-pinning-and-drift.md         reference: why versions break
+check-env.sh                            verifies Phase 0
+```
 
 ## Hard invariants — do not violate
 
@@ -32,51 +42,34 @@ Read `README.md` first.
    requires Mathlib (which includes anything depending on Aeneas). Otherwise Mathlib
    compiles from source — hours.
 4. **Charon must be invoked with `--preset=aeneas`.** Aeneas' README is emphatic.
-5. **Milestone A is a gate.** Do not build agent automation before the varinteger bug has
-   been reproduced by hand. Ground truth first.
-6. **Never flag a bug externally without Phase 5 gating.** A false negation proof becomes a
-   false bug report filed against someone's repo.
-7. **pass@4 / 30 turns is the paper's *final* configuration, not the dev configuration.**
-   While iterating on prompts or orchestration, use pass@1, 10 turns, low reasoning effort,
-   and `varinteger` only. Scale up only once the dev config reliably rediscovers the bug.
-   These live in a config file so switching is one edit. The funnel is up to 8 agent sessions
-   × 30 turns *per property* — running final settings while debugging is the main way to
-   waste money on this project.
-8. **Mechanical pre-filters before proof attempts, always.** Reject properties referencing
-   identifiers absent from `Types.lean`/`Funs.lean`, and trivially true/false properties.
-   Free to run, and each rejection prevents up to 8 sessions.
+5. **`varinteger` is an example, not a mission.** It's used because it's 131 lines with zero
+   dependencies and a real overflow bug to check against. Frame it as a teaching target.
+   Never frame any phase as working toward a bug report or an external disclosure.
+6. **Don't add agent, API, or cost-of-inference material.** No prover adapters, no pass@k,
+   no token budgets, no `pipeline/`. If a task seems to want that, it belongs on the other
+   branch.
 
 ## Cost discipline
 
-Owner has a modest budget and no HPC. Phases 0–3 must remain **zero-spend** — they are local
-CPU only, and that's deliberate: Milestone A proves the hard half works before any money is
-committed.
+The only cost on this branch is **build compute** — CPU time and disk for Charon, Aeneas,
+and `lake build`. Keep disk numbers concrete and current; they're the main thing that
+surprises people:
 
-Keep **inference cost** (API tokens) and **build compute** (CPU/disk for Charon, Aeneas,
-`lake build`) as separate lines everywhere. They scale differently. Phase 6 wants a cheap
-many-core VM, *not* GPUs.
-
-Do not propose self-hosting Leanstral 1.5 (119B total / 6B active, 256k context). It needs
-multiple 80GB-class GPUs and only pencils out at sustained Phase 6 volume.
-
-The cost-estimation procedure at the end of `05-phase4-agent-pipeline.md` is a **required
-deliverable of Milestone B**, not optional analysis — Phase 6 is gated on it. Log
-`attempt_index`, `cached_tokens_in`, and an `outcome` that distinguishes `malformed` from
-`exhausted`; those three fields are easy to omit and expensive to reconstruct.
+- `aeneas/backends/lean/.lake` ≈ 7.6 GB after `make test`
+- each additional Lake project depending on Aeneas ≈ 7.3 GB, of which ~6.9 GB is Mathlib
+- Lake has **no** shared package cache and no env var to relocate one (verified) — hence
+  Phase 4's "one workbench project, one `lean_lib` per crate" advice
 
 ## Verified facts (checked against live sources, not recalled)
 
 - `datrs/varinteger`: 131 lines, single `src/lib.rs`, **zero** dependencies, **zero**
-  `unsafe`, MIT. `sign` is at line 125 and matches the report's listing exactly.
+  `unsafe`, MIT. `sign` is at line 125.
 - **`sign` is private** (`fn`, not `pub fn`), reachable via `signed_decode_with_offset`
   (line 109). Charon extraction must `--start-from` the public function.
-- Aeneas Lean pin history: `v4.31.0` from 2026-07-06; **`v4.30.0-rc2`** was in force on the
-  report's date (2026-07-02); `v4.29.0` from 2026-05-06.
-- Aeneas' `backends/lean/lakefile.lean` does `require mathlib` — has since at least May 2026.
-- `LeanstralSafeVerify` pins Lean **v4.29.1**; its tags are `v1.0.7-lean-<VERSION>` spanning
-  4.19→4.26; only two commits (2026-07-01, 2026-07-03). It is a paper artifact keyed to
-  math-benchmark datasets.
-- `lean4checker` main pins Lean **v4.29.0-rc8**; no Mathlib dependency.
+- Aeneas Lean pin history: `v4.31.0` from 2026-07-06; `v4.30.0-rc2` from 2026-05-07;
+  `v4.29.0` from 2026-05-06. It moves roughly every two months.
+- Aeneas' `backends/lean/lakefile.lean` does `require mathlib` at a tag matching its own
+  `lean-toolchain` — has since at least May 2026.
 - Charon `rust-toolchain`: `nightly-2026-06-01` with `rustc-dev`, `llvm-tools-preview`,
   `rust-src`, `miri`. `--start-from` and `--start-from-if-exists` both exist
   (`charon/src/options.rs`).
@@ -92,11 +85,11 @@ deliverable of Milestone B**, not optional analysis — Phase 6 is gated on it. 
   self-contained.
 - **To elaborate a self-contained file with no Lake project of your own:**
   `cd aeneas/backends/lean && lake env lean /abs/path/file.lean` (~17s). Phase 0's
-  `make test` already built `Aeneas.olean` + Mathlib there (~7.6 GB), so this is free.
+  `make test` already built `Aeneas.olean` + Mathlib there, so this is free.
 - **Aeneas' `progress` tactic is now `step`.** `progress` still works but warns. Nearly all
   existing Aeneas writing (report, tutorial, Protzenko) predates the rename.
-- `step` rejects `∃ i, f x = ok i` with "Exists is not a supported spec statement". Our
-  never-panics properties are discharged by computation (`⟨_, rfl⟩`), not by `step`.
+- `step` rejects `∃ i, f x = ok i` with "Exists is not a supported spec statement". The
+  never-panics properties here are discharged by computation (`⟨_, rfl⟩`), not by `step`.
 - `U64.max` is a **`Nat`**, not a `U64` (`Aeneas/Std/Scalar/Core.lean:119`) — a type error
   where a `U64` is wanted; use the literal `18446744073709551615#u64`. Separately it is an
   `irreducible_def`, so in `Nat` bounds goals `rfl` cannot unfold it to a numeral:
@@ -104,26 +97,27 @@ deliverable of Milestone B**, not optional analysis — Phase 6 is gated on it. 
   the numeral. Both verified; don't conflate the two failure modes.
 - `aeneas/documentation/` is substantial first-party material (`getting-started.md`,
   `tactics-reference.md`, `tips-and-tricks.md`, `proof-strategies.md`, `glossary.md`, plus a
-  `skills/` tree) and is more current than `tests/lean/Tutorial/`. Do not repeat the earlier
-  claim that the tutorial is the only first-party teaching material.
+  `skills/` tree) and is more current than `tests/lean/Tutorial/`.
 - Verified working Phase 2 shape: `halve_never_panics ... := ⟨_, rfl⟩` succeeds; the same for
   symbolic `add_one` fails; `add_one 18446744073709551615#u64 = fail .integerOverflow` by
   `unfold add_one; rfl` succeeds.
+- **Both `aeneas` and `charon` work from any cwd and through symlinks** — `charon` resolves
+  `charon-driver` by its real path. So `ln -sf` into `~/.local/bin` is safe. Verified.
+- **Lake accepts both git-require spellings in `lakefile.toml`** — flat (`git = "URL"` plus
+  a sibling `subDir = "..."`) and nested (`git = { url = ..., subDir = ... }`). Both honor
+  `subDir`; both build. Verified against a local test repo. The curriculum uses the flat form.
+- **elan's default toolchain is not Aeneas' pin.** The default resolves via `stable`
+  (v4.32.2 at time of writing) vs. Aeneas' v4.31.0. In-project `lean-toolchain` always wins,
+  so this only affects `lean`/`lake` invoked outside a package. Verified with `elan show`.
 
 ## Corrections already made — don't regress these
 
-- **SafeVerify is not part of §4.2.** An earlier draft treated it as a pipeline stage. §4.2
-  never mentions it; it appears only in the report's description of training/eval
-  environments. Phase 5 is framed as an improvement on the paper, not a replication step.
 - **The Aeneas/Mathlib `BitVec.toNat_pow` collision is not a live concern.** It was a
   Lean 4.28.0-era issue (arXiv:2605.30106); Aeneas depends on Mathlib directly now.
-
-## Open questions to resolve when convenient
-
-- Has a `lean4checker` tag for Lean 4.31.x landed?
-- Does Aeneas at current `main` still translate `varinteger` cleanly?
-- Is Mistral's hosted Leanstral endpoint still live, and what is its retirement date?
-- Exact `charon --start-from` pattern syntax (see `docs/usage.md` §Names).
+- **`SafeVerify` is not needed and not in scope.** It's a math-benchmark proof re-checker;
+  its Lean pin will never match Aeneas'. `06-version-pinning-and-drift.md` mentions it only
+  to tell the reader to ignore the mismatch.
+- **`check-env.sh` is at the repo root**, not in `scripts/`. An earlier draft said otherwise.
 
 ## Conventions
 
@@ -132,18 +126,17 @@ deliverable of Milestone B**, not optional analysis — Phase 6 is gated on it. 
   self-verifiable — not "make sure you understand X."
 - When a claim comes from a live source, verify it rather than recalling it. Several
   recalled "facts" about this toolchain turned out to be stale.
-- Distinguish clearly between *what the report did* and *what we're adding*. The report is
-  thin on §4.2 and it's easy to launder our own design choices as replication.
+- Prefer "read your own generated output" over quoting identifiers. Generated names shift
+  between Aeneas versions, so any identifier in these docs is a hint, not a contract.
 
-## Repo layout once work starts
+## Repo layout
 
 ```
-curriculum/          these files
-aeneas/              clone; source of truth for Lean version
-varinteger/          Milestone A target
-proofs/              Lake project consuming Aeneas output
-pipeline/            orchestrator: propose / attempt_proof / attempt_disproof
-  adapters/          one per prover agent — keep the interface narrow
-fixtures/            poisoned proofs for Phase 5 regression tests
-logs/                per-stage token spend and success rates
+*.md                 the curriculum
+check-env.sh         Phase 0 verification
+aeneas/              clone; source of truth for the Lean version (gitignored)
+varinteger/          Phase 3 example crate (gitignored)
+my_crate/            Phase 2 scratch crate (gitignored)
+myproofs/            Phase 3 Lake project (gitignored)
+scratch/             Phase 0 scratch Lake project (gitignored)
 ```

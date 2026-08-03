@@ -2,8 +2,8 @@
 
 **Prereq:** `01-phase0-environment.md` §0a.
 
-You asked for shallow Lean, so here is an unusually tight scope: **the report's own proof
-is the syllabus.** This is the actual §4.2 disproof —
+The scope here is deliberately tight: **one proof is the syllabus.** It's the disproof you'll
+reconstruct yourself in Phase 3, against the `varinteger` overflow —
 
 ```lean
 theorem sign_never_panics_neg :
@@ -20,7 +20,7 @@ theorem sign_never_panics_neg :
 
 Your objective: understand every line. That's a **seven-tactic vocabulary** —
 `intro`, `have`, `unfold … at`, `rcases … with ⟨_,_⟩`, `rfl`, `rw … at`, `injection`.
-Nothing more is required to reach Milestone A.
+Nothing more is required to finish this curriculum.
 
 Read the proof as an argument: *assume* the property holds for all inputs; instantiate at
 `U64.MAX`; that gives you an `i` with `sign U64.MAX = ok i`; but `sign U64.MAX` computes to
@@ -72,7 +72,7 @@ Two things that will bite you and have no Rocq analogue worth speaking of:
 **Check 1 — read without running.** Explain, in a sentence each: what `injection this`
 accomplishes given a hypothesis of type `fail integerOverflow = ok i`, and why `by rfl`
 suffices to prove `sign core.num.U64.MAX = fail integerOverflow` rather than needing
-arithmetic reasoning. If the second one isn't obvious, re-read the `Result` monad section
+arithmetic reasoning. If the second one isn't obvious, read the `Result` monad section
 of `03-phase2-aeneas-semantics.md` — the two phases meet here.
 
 **Check 2 — write the analogue.** In Lean, define your own toy function and prove the
@@ -90,8 +90,8 @@ theorem never_bad_neg : ¬ (∀ n : Nat, never_bad n) := by
   sorry
 ```
 
-When your proof mirrors the report's line for line, you are done with Phase 1. Resist
-learning more Lean until Milestone A forces you to.
+When your proof mirrors the one at the top of this file line for line, you are done with
+Phase 1. Resist learning more Lean until a later phase forces you to.
 
 **Check 3 — the trap.** Why would `intro h` followed by immediately trying `omega` fail
 here? (Because nothing in this goal is arithmetic — the contradiction is *constructor
