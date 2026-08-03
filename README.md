@@ -54,6 +54,7 @@ graph TD
     P4A["4a · Harness adapter boundary"]
     P4B["4b · Stage 3: property generation"]
     P4C["4c · MILESTONE B<br/>agent rediscovers the bug"]
+    P4D["4d · Cost estimation<br/>gates Phase 6"]
     P5["5 · Proof-integrity gate"]
     P6["6 · Scale-out + triage"]
 
@@ -66,7 +67,9 @@ graph TD
     P0A --> P4A
     P4A --> P4C
     P4B --> P4C
+    P4C --> P4D
     P4C --> P5
+    P4D --> P6
     P5 --> P6
 ```
 

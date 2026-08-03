@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leanstral-pipeline"
+version = "0.0.0"
+description = "Phase 4 orchestrator: propose / attempt_proof / attempt_disproof (Leanstral replication curriculum)"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
